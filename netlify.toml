@@ -1,0 +1,10 @@
+[build]
+  base    = "web"
+  command = "npm run build"
+  publish = "dist/web/browser"
+
+# SPA: todas las rutas sirven index.html (si no, recargar /citas da 404)
+[[redirects]]
+  from   = "/*"
+  to     = "/index.html"
+  status = 200
