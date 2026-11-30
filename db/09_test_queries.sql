@@ -17,10 +17,11 @@ VALUES (date_trunc('day', NOW()) + interval '5 day 15 hour', 'Prueba PF03', 7, 2
 INSERT INTO citas (fecha_hora, motivo_consulta, id_paciente, id_profesional)
 VALUES (date_trunc('day', NOW()) + interval '5 day 15 hour 10 minute', 'Prueba PF04', 8, 2);
 
+-- Nota: set_config va ANTES de SET LOCAL role (con el rol authenticated, RLS no deja leer usuarios)
 -- PF05: consulta completa en una transacción (como el médico 1, sobre la cita PROGRAMADA de hoy del paciente 1)
 BEGIN;
-SET LOCAL role authenticated;
 SELECT set_config('request.jwt.claims', json_build_object('sub', (SELECT auth_uid FROM usuarios WHERE username='arojas'), 'role','authenticated')::text, true);
+SET LOCAL role authenticated;
 SELECT registrar_consulta_completa(
   (SELECT id_cita FROM citas WHERE id_paciente = 1 AND estado = 'PROGRAMADA' ORDER BY fecha_hora LIMIT 1),
   'Paciente con fiebre',
@@ -31,10 +32,11 @@ COMMIT;
 
 -- PF06: factura con servicios (como facturador) → total = 2*60000 + 25000 = 145000
 BEGIN;
-SET LOCAL role authenticated;
 SELECT set_config('request.jwt.claims', json_build_object('sub', (SELECT auth_uid FROM usuarios WHERE username='facturador'), 'role','authenticated')::text, true);
-SELECT id_factura, total_valor FROM facturas WHERE id_factura = generar_factura(3, '[{"id_servicio":1,"cantidad":2},{"id_servicio":4,"cantidad":1}]');
+SET LOCAL role authenticated;
+SELECT generar_factura(3, '[{"id_servicio":1,"cantidad":2},{"id_servicio":4,"cantidad":1}]') AS id_factura;
 COMMIT;
+SELECT id_factura, total_valor, total_factura(id_factura) FROM facturas ORDER BY id_factura DESC LIMIT 1;
 
 -- PF06b: factura sin servicios → ERROR 'Una factura debe tener al menos un servicio'
 -- (mismo bloque anterior con '[]')
@@ -45,30 +47,30 @@ SELECT * FROM v_historia_clinica WHERE id_paciente = 1 ORDER BY fecha_hora;
 -- ================= Pruebas de seguridad (RLS) =================
 -- PS01: médico 2 (lmartinez) consulta historia del paciente 2, a quien NO atiende → 0 filas
 BEGIN;
-SET LOCAL role authenticated;
 SELECT set_config('request.jwt.claims', json_build_object('sub', (SELECT auth_uid FROM usuarios WHERE username='lmartinez'), 'role','authenticated')::text, true);
+SET LOCAL role authenticated;
 SELECT count(*) AS filas FROM v_historia_clinica WHERE id_paciente = 2;
 ROLLBACK;
 
 -- PS02: paciente (mlopez, id 1) intenta ver facturas del paciente 2 → 0 filas
 BEGIN;
-SET LOCAL role authenticated;
 SELECT set_config('request.jwt.claims', json_build_object('sub', (SELECT auth_uid FROM usuarios WHERE username='mlopez'), 'role','authenticated')::text, true);
+SET LOCAL role authenticated;
 SELECT count(*) AS filas FROM facturas WHERE id_paciente = 2;
 ROLLBACK;
 
 -- PS03: recepcionista lee auditoria_log → 0 filas; intenta escribir → ERROR permission denied
 BEGIN;
-SET LOCAL role authenticated;
 SELECT set_config('request.jwt.claims', json_build_object('sub', (SELECT auth_uid FROM usuarios WHERE username='recepcion'), 'role','authenticated')::text, true);
+SET LOCAL role authenticated;
 SELECT count(*) AS filas FROM auditoria_log;
 DELETE FROM auditoria_log;
 ROLLBACK;
 
 -- PS04: facturador intenta registrar una consulta → ERROR 'Solo el médico asignado...' / RLS
 BEGIN;
-SET LOCAL role authenticated;
 SELECT set_config('request.jwt.claims', json_build_object('sub', (SELECT auth_uid FROM usuarios WHERE username='facturador'), 'role','authenticated')::text, true);
+SET LOCAL role authenticated;
 INSERT INTO consultas (id_cita, id_profesional, id_paciente) VALUES (4, 1, 1);
 ROLLBACK;
 

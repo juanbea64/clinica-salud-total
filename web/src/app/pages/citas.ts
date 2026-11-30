@@ -27,7 +27,7 @@ const hoy = () => new Date().toLocaleDateString('en-CA'); // yyyy-mm-dd local
             </select>
           </label>
           <label>Médico
-            <select name="prof" [(ngModel)]="form.id_profesional" required>
+            <select name="prof" [(ngModel)]="form.id_profesional" (ngModelChange)="$event && cargarFranjas()" required>
               @for (m of medicosDe(form.id_especialidad); track m.id_profesional) { <option [ngValue]="m.id_profesional">{{ m.nombre }} {{ m.apellido }}</option> }
             </select>
           </label>
